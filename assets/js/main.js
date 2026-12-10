@@ -2811,7 +2811,7 @@ async function sheetsRequest(action, data) {
     var resp = await fetch(url, {
       method: 'POST',
       mode:   'no-cors',
-      headers:{ 'Content-Type': 'application/json' },
+      headers:{ 'Content-Type': 'text/plain;charset=utf-8' },
       body:   JSON.stringify(payload)
     });
     // no-cors means we can't read response — assume ok
@@ -2962,7 +2962,11 @@ async function saveFeeToSheets(record, isUpdate) {
 
 // ── Save results to Sheets ────────────────────────────────────────────────────
 async function saveResultsToSheets(rows) {
-  await sheetsRequest('save_results', { rows: rows });
+  var result = await sheetsRequest('save_results', { rows: rows });
+  if (!result.ok) {
+    throw new Error(result.error || 'Could not save results to Sheets');
+  }
+  return result;
 }
 
 // ── Save career application to Sheets ────────────────────────────────────────
