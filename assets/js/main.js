@@ -287,7 +287,7 @@ function updateTemplatePreview() {
       '<td style="padding:7px 10px;border:1px solid #e5e7eb;font-weight:600">' + r.name + '</td>' +
       '<td style="padding:7px 10px;border:1px solid #e5e7eb;color:#6B7280">' + cls + '</td>' +
       '<td style="padding:7px 10px;border:1px solid #e5e7eb;color:#6B7280">' + (term||'First Term') + '</td>' +
-      '<td style="padding:7px 10px;border:1px solid #e5e7eb;color:#6B7280">' + (year||'2025/2026') + '</td>' +
+      '<td style="padding:7px 10px;border:1px solid #e5e7eb;color:#6B7280">' + (year||'2026/2027') + '</td>' +
       '<td style="padding:7px 10px;border:1px solid #e5e7eb;background:rgba(201,150,12,.08);font-weight:700;color:var(--green-dark)">' + subject + '</td>' +
       '<td style="padding:7px 10px;border:1px solid #e5e7eb;text-align:center;color:#ccc;font-style:italic">Enter score</td>' +
       '<td style="padding:7px 10px;border:1px solid #e5e7eb;text-align:center;color:#ccc;font-style:italic">Enter score</td>' +
@@ -297,7 +297,7 @@ function updateTemplatePreview() {
 
 function downloadSmartTemplate() {
   var term    = document.getElementById('tpl_term').value    || 'First Term';
-  var year    = document.getElementById('tpl_year').value    || '2025/2026';
+  var year    = document.getElementById('tpl_year').value    || '2026/2027';
   var cls     = document.getElementById('tpl_class').value   || '';
   var subject = document.getElementById('tpl_subject').value || '';
   var teacher = document.getElementById('tpl_teacher').value || '';
@@ -1918,7 +1918,7 @@ function renderFeeTable() {
 function importFromDB() {
   if (dbRecords.length === 0) { showToast('No records in database yet. Add students first \u26a0\ufe0f'); return; }
   var term = document.getElementById('feeTermSelect').value || 'First Term';
-  var year = document.getElementById('feeYearSelect').value || '2025/2026';
+  var year = document.getElementById('feeYearSelect').value || '2026/2027';
   var imported = 0;
   dbRecords.filter(function(r){ return r.role !== 'staff'; }).forEach(function(r, i) {
     var exists = feeRecords.find(function(f){
