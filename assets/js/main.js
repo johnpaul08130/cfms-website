@@ -175,7 +175,39 @@ function processFile(file){
   };
   if(ext==='csv')reader.readAsText(file);else reader.readAsArrayBuffer(file);
 }
-function parseCSV(text){const lines=text.trim().split(/\r?\n/),heads=lines[0].split(',').map(h=>h.trim().replace(/^"|"$/g,''));return lines.slice(1).map(ln=>{const vals=ln.split(',').map(v=>v.trim().replace(/^"|"$/g,''));const obj={};heads.forEach((h,i)=>obj[h]=vals[i]||'');return obj})}
+function parseCSVRow(line){
+  var values=[], value='', quoted=false;
+  for(var i=0;i<line.length;i++){
+    var ch=line[i];
+    if(ch==='"'){
+      if(quoted && line[i+1]==='"'){value+='"';i++;}
+      else {quoted=!quoted;}
+    }else if(ch===','&&!quoted){
+      values.push(value.trim());value='';
+    }else{
+      value+=ch;
+    }
+  }
+  values.push(value.trim());
+  return values;
+}
+function parseCSV(text){
+  var lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(function(line){return line.trim()!=='';});
+  var headerIndex=-1, heads=[];
+  for(var i=0;i<lines.length;i++){
+    var candidate=parseCSVRow(lines[i]);
+    var normalized=candidate.map(function(h){return h.toLowerCase().replace(/[\s_]/g,'');});
+    if(normalized.indexOf('studentid')>-1&&normalized.indexOf('studentname')>-1){
+      headerIndex=i;heads=candidate;break;
+    }
+  }
+  if(headerIndex===-1)throw new Error('CSV header row with Student ID and Student Name was not found');
+  return lines.slice(headerIndex+1).map(function(line){
+    var values=parseCSVRow(line),obj={};
+    heads.forEach(function(h,i){obj[h]=values[i]||'';});
+    return obj;
+  });
+}
 function col(row,...names){for(const n of names)for(const k of Object.keys(row))if(k.toLowerCase().replace(/[\s_]/g,'')=== n.toLowerCase().replace(/[\s_]/g,''))return String(row[k]||'').trim();return''}
 function ingestRows(rows,fname){
   let added=0,skipped=0;
@@ -189,12 +221,14 @@ function ingestRows(rows,fname){
     const term=col(row,'Term');
     const year=col(row,'AcademicYear','Academic Year','Year');
     const subj=col(row,'Subject');
-    const ca=parseFloat(col(row,'CAScore','CA Score','CA'))||0;
-    const exam=parseFloat(col(row,'ExamScore','Exam Score','Exam'))||0;
+    const caText=col(row,'CAScore','CA Score','CA');
+    const examText=col(row,'ExamScore','Exam Score','Exam');
+    const ca=caText===''?NaN:parseFloat(caText);
+    const exam=examText===''?NaN:parseFloat(examText);
     const attendance=col(row,'Attendance','TimesPresent','Times Present');
     const teacherComment=col(row,'TeacherComment','Teacher Comment','Comment');
     const affectiveSkills=col(row,'AffectiveSkills','Affective Skills','Skills','Conduct');
-    if(!sid||!name||!subj){skipped++;return}
+    if(!sid||!name||!subj||!Number.isFinite(ca)||!Number.isFinite(exam)){skipped++;return}
     const total=ca+exam;const{grade,remarks}=calcGrade(total);
     const idx=resultsDB.findIndex(r=>r.studentId===sid.toUpperCase()&&r.term===term&&r.year===year&&r.subject===subj);
     if(idx>-1)resultsDB.splice(idx,1);
@@ -215,7 +249,13 @@ function ingestRows(rows,fname){
     });
   });
 
-  renderPreview();showToast(`✅ ${added} records uploaded (${skipped} skipped)`);document.getElementById('uploadPreview').style.display='block';
+  renderPreview();
+  if(added===0&&skipped>0){
+    showToast('⚠️ No records uploaded. Check the CSV headers and fill in both CA and Exam scores.');
+  }else{
+    showToast(`✅ ${added} records uploaded (${skipped} skipped)`);
+  }
+  document.getElementById('uploadPreview').style.display='block';
   if (newlyAdded.length > 0) {
     saveResultsToSheets(newlyAdded).then(function(){
       showToast('💾 Results saved to Google Sheets ✅');
