@@ -228,11 +228,30 @@ function ingestRows(rows,fname){
     const attendance=col(row,'Attendance','TimesPresent','Times Present');
     const teacherComment=col(row,'TeacherComment','Teacher Comment','Comment');
     const affectiveSkills=col(row,'AffectiveSkills','Affective Skills','Skills','Conduct');
+    const skills = {
+      sports: col(row,'Sports'),
+      verbalFluency: col(row,'Verbal Fluency'),
+      creativity: col(row,'Creativity'),
+      handwriting: col(row,'Handwriting'),
+      punctuality: col(row,'Punctuality'),
+      politeness: col(row,'Politeness'),
+      neatness: col(row,'Neatness'),
+      honesty: col(row,'Honesty'),
+      leadership: col(row,'Leadership'),
+      attitudeToSchoolWork: col(row,'Attitude to School Work')
+    };
+    const invalidSkillRating = Object.keys(skills).some(function(key) {
+      return skills[key] !== '' && !/^[1-5]$/.test(skills[key]);
+    });
+    if (invalidSkillRating) { skipped++; return; }
+    Object.keys(skills).forEach(function(key) {
+      if (skills[key] !== '') skills[key] = Number(skills[key]);
+    });
     if(!sid||!name||!subj||!Number.isFinite(ca)||!Number.isFinite(exam)){skipped++;return}
     const total=ca+exam;const{grade,remarks}=calcGrade(total);
     const idx=resultsDB.findIndex(r=>r.studentId===sid.toUpperCase()&&r.term===term&&r.year===year&&r.subject===subj);
     if(idx>-1)resultsDB.splice(idx,1);
-    const record={studentId:sid.toUpperCase(),studentName:name,school,studentClass:cls,term,year,subject:subj,ca,exam,total,subjectPosition:'',grade,remarks,attendance,teacherComment,affectiveSkills};
+    const record=Object.assign({studentId:sid.toUpperCase(),studentName:name,school,studentClass:cls,term,year,subject:subj,ca,exam,total,subjectPosition:'',grade,remarks,attendance,teacherComment,affectiveSkills},skills);
     resultsDB.push(record);
     newlyAdded.push(record);
     touchedGroups.add(cls+'|'+term+'|'+year+'|'+subj);
@@ -352,7 +371,7 @@ function downloadSmartTemplate() {
   if (students.length > 0) {
     // Use real students from database
     students.forEach(function(s) {
-      rows.push([s.studentId, s.name, cls, term, year, subject, '', '', '', '', '']);
+      rows.push([s.studentId, s.name, cls, term, year, subject, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
     });
   } else {
     // No students in DB yet — generate blank rows
@@ -360,13 +379,13 @@ function downloadSmartTemplate() {
       rows.push([
         'CFMS-' + new Date().getFullYear() + '-' + String(i).padStart(3,'0'),
         '',
-        cls, term, year, subject, '', '', '', '', ''
+        cls, term, year, subject, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''
       ]);
     }
   }
 
   // Build CSV
-  var header = 'Student ID,Student Name,Class,Term,Academic Year,Subject,CA Score,Exam Score,Attendance,Teacher Comment,Affective Skills';
+  var header = 'Student ID,Student Name,Class,Term,Academic Year,Subject,CA Score,Exam Score,Attendance,Teacher Comment,Affective Skills,Sports,Verbal Fluency,Creativity,Handwriting,Punctuality,Politeness,Neatness,Honesty,Leadership,Attitude to School Work';
   var note   = '# CFMA Results Template — ' + cls + ' | ' + subject + ' | ' + term + ' ' + year + (teacher?' | Teacher: '+teacher:'') + ' | CA out of 40, Exam out of 60 | Attendance/Comment/Skills are optional';
   var csv    = note + '\n' + header + '\n';
   rows.forEach(function(r) {
@@ -1522,9 +1541,13 @@ function buildResultSlipHTML(rows, student, forPDF) {
     : /JSS|J\.S\.S|Junior Secondary/i.test(student.cls) ? 'JUNIOR SECONDARY SCHOOL'
     : 'SECONDARY SCHOOL';
   var teacherComment = '', affectiveSkills = '';
+  var skillRatings = { sports:'', verbalFluency:'', creativity:'', handwriting:'', punctuality:'', politeness:'', neatness:'', honesty:'', leadership:'', attitudeToSchoolWork:'' };
   for (var i = rows.length - 1; i >= 0; i--) {
     if (!teacherComment && rows[i].teacherComment) teacherComment = rows[i].teacherComment;
     if (!affectiveSkills && rows[i].affectiveSkills) affectiveSkills = rows[i].affectiveSkills;
+    Object.keys(skillRatings).forEach(function(key) {
+      if (skillRatings[key] === '' && rows[i][key] !== '' && rows[i][key] != null) skillRatings[key] = Number(rows[i][key]);
+    });
   }
   var gradeRows = rows.map(function(r) {
     var sameSubject = resultsDB.filter(function(other) {
@@ -1543,6 +1566,15 @@ function buildResultSlipHTML(rows, student, forPDF) {
   var passport = personRecord && personRecord.passport
     ? '<img class="passport" src="' + esc(personRecord.passport) + '" alt="Student photo">'
     : '<div class="passport empty">PHOTO</div>';
+  var psychomotorRows = [['sports','Sports'],['verbalFluency','Verbal Fluency'],['creativity','Creativity'],['handwriting','Handwriting']].map(function(item) {
+    return '<tr><td>' + item[1] + '</td><td>' + (skillRatings[item[0]] || '—') + '</td></tr>';
+  }).join('');
+  var affectiveRows = [['punctuality','Punctuality'],['politeness','Politeness'],['neatness','Neatness'],['honesty','Honesty'],['leadership','Leadership'],['attitudeToSchoolWork','Attitude to School Work']].map(function(item) {
+    var score = skillRatings[item[0]];
+    return '<tr><td>' + item[1] + '</td>' + [5,4,3,2,1].map(function(value) {
+      return '<td class="rating">' + (score === value ? '✓' : '') + '</td>';
+    }).join('') + '</tr>';
+  }).join('');
   var scoreScale = '<div class="scale-row"><span>75% and above</span><b>' + esc(calcGrade(75).remarks) + '</b></div>' +
     '<div class="scale-row"><span>60% – 74%</span><b>' + esc(calcGrade(60).remarks) + '</b></div>' +
     '<div class="scale-row"><span>50% – 59%</span><b>' + esc(calcGrade(50).remarks) + '</b></div>' +
@@ -1555,7 +1587,7 @@ function buildResultSlipHTML(rows, student, forPDF) {
     '<div class="refs">Our Ref. ____________________________ &nbsp;&nbsp; Your Ref. ______________________________ Date ______________</div><h2 class="title">RESULT SHEET</h2>' +
     '<section class="details"><div>NAME <span class="line long">' + esc(student.name) + '</span></div><div>SESSION <span class="line">' + esc(student.year) + '</span></div><div>CLASS <span class="line">' + esc(student.cls) + '</span> &nbsp; TERM <span class="line">' + esc(student.term) + '</span></div><div>POSITION <span class="line">' + esc(posInClass) + '</span> &nbsp; NO. ON ROLL <span class="line">' + esc(count) + '</span></div><div>TOTAL SCORE OBTAINED <span class="line">' + totalScore + '</span></div><div>AVERAGE <span class="line">' + esc(avg) + '%</span></div></section>' +
     '<section class="report"><div><table class="scores"><thead><tr><th class="subject">Subject</th><th>Assessment<br>40%</th><th>Exam<br>60%</th><th>Total<br>100%</th><th>Class<br>Average</th><th>Subject<br>Position</th><th>Grade</th><th>Remarks</th></tr></thead><tbody>' + gradeRows + '</tbody></table><div class="summary">TOTAL SCORE: ' + totalScore + ' &nbsp;&nbsp; OVERALL AVERAGE: ' + esc(avg) + '% &nbsp;&nbsp; CLASS POSITION: ' + esc(posInClass) + (classStats.totalInClass ? ' of ' + classStats.totalInClass : '') + '</div></div>' +
-    '<aside class="side"><div class="assessment-title">Psychomotor Skill &nbsp;&nbsp; Scale</div><table><tr><th>Skill</th><th>Scale</th></tr><tr><td>Sports</td><td>—</td></tr><tr><td>Verbal Fluency</td><td>—</td></tr><tr><td>Creativity</td><td>—</td></tr><tr><td>Handwriting</td><td>—</td></tr></table><table><tr><th>Affective Areas</th><th class="rating">5</th><th class="rating">4</th><th class="rating">3</th><th class="rating">2</th><th class="rating">1</th></tr><tr><td colspan="6" style="text-align:center">' + (affectiveSkills ? esc(affectiveSkills) : 'Not recorded') + '</td></tr><tr><td colspan="6">Punctuality &nbsp; Politeness &nbsp; Neatness &nbsp; Honesty &nbsp; Leadership &nbsp; Attitude to School Work</td></tr></table><div class="scale"><h4>SCALE</h4>' + scoreScale + '</div></aside></section>' +
+    '<aside class="side"><div class="assessment-title">Psychomotor Skill &nbsp;&nbsp; Scale</div><table><tr><th>Skill</th><th>Scale</th></tr>' + psychomotorRows + '</table><table><tr><th>Affective Areas</th><th class="rating">5</th><th class="rating">4</th><th class="rating">3</th><th class="rating">2</th><th class="rating">1</th></tr>' + affectiveRows + '</table><div class="scale"><h4>SCALE</h4>' + scoreScale + '</div></aside></section>' +
     '<section class="comments"><div class="comment-label">Form Teacher’s Comment</div><div class="comment-line">' + (teacherComment ? esc(teacherComment) : '') + '</div><div class="sign">Signed</div><div class="comment-label" style="margin-top:8px">Principal’s Comment</div><div class="comment-line"></div></section>' +
     '<footer class="signature"><div class="sign">Signed &nbsp;&nbsp; Date</div><div class="seal">CHRIST THE FOUNDATION<br>IHIALA, ANAMBRA STATE<br><br>SIGN. &amp; DATE</div></footer><button class="print" onclick="window.print()">🖨 Print / Save PDF</button></main></body></html>';
 }
