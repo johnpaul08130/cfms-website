@@ -1,5 +1,5 @@
 // CFMA Service Worker — enables offline access
-const CACHE_NAME = 'cfma-v2';
+const CACHE_NAME = 'cfma-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
