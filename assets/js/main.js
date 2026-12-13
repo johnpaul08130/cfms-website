@@ -1506,120 +1506,59 @@ function adminSearchResults() {
 }
 
 function buildResultSlipHTML(rows, student, forPDF) {
-  var gradeRows = rows.map(function(r, i) {
-    return '<tr style="border-bottom:1px solid #eee">' +
-      '<td style="padding:8px 12px">' + (i+1) + '</td>' +
-      '<td style="padding:8px 12px;font-weight:600">' + r.subject + '</td>' +
-      '<td style="padding:8px 12px;text-align:center">' + r.ca + '</td>' +
-      '<td style="padding:8px 12px;text-align:center">' + r.exam + '</td>' +
-      '<td style="padding:8px 12px;text-align:center;font-weight:700;font-size:15px">' + r.total + '</td>' +
-      '<td style="padding:8px 12px;text-align:center;font-weight:600;color:#555">' + (r.subjectPosition || '—') + '</td>' +
-      '<td style="padding:8px 12px;text-align:center"><span style="padding:3px 10px;border-radius:100px;font-size:12px;font-weight:700;background:' +
-        (r.grade==='A'?'rgba(5,150,105,.1)':r.grade==='B'?'rgba(59,130,246,.1)':r.grade==='C'?'rgba(245,158,11,.1)':'rgba(239,68,68,.1)') + ';color:' +
-        (r.grade==='A'?'#047857':r.grade==='B'?'#1D4ED8':r.grade==='C'?'#B45309':'#B91C1C') + '">' + r.grade + '</span></td>' +
-      '<td style="padding:8px 12px;color:#666">' + r.remarks + '</td>' +
-    '</tr>';
-  }).join('');
-
-  var personRecord = dbRecords.find(function(r){ return r.studentId.toUpperCase() === student.id.toUpperCase(); });
-  var passportImg  = (personRecord && personRecord.passport)
-    ? '<img src="'+personRecord.passport+'" style="width:80px;height:80px;object-fit:cover;border-radius:4px;border:2px solid #006B35">'
-    : '<div style="width:80px;height:80px;border:2px solid #006B35;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:32px;color:#ccc;background:#f5f5f5">👤</div>';
-
-  // Compute overall average and position in class live from resultsDB
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function(ch) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+    });
+  }
+  var personRecord = dbRecords.find(function(r) { return String(r.studentId).toUpperCase() === String(student.id).toUpperCase(); });
   var classStats = computeClassAverageAndPosition(student.id, student.cls, student.term, student.year);
-  var avg       = classStats.average || student.avg;
-  var posInClass= classStats.position || '—';
-  var totalInClass = classStats.totalInClass || '';
+  var avg = classStats.average || student.avg || 0;
+  var posInClass = classStats.position || '—';
   var gradeInfo = calcGrade(avg);
-  var school    = (rows[0] && rows[0].school) ? rows[0].school : 'Christ the Foundation Model Academy';
-
-  // "Others" section — Attendance / Teacher Comment / Affective Skills (take from most recent row that has them)
-  var attendance = '', teacherComment = '', affectiveSkills = '';
+  var school = (rows[0] && rows[0].school) || 'Christ the Foundation Model Academy';
+  var totalScore = rows.reduce(function(sum, r) { return sum + (Number(r.total) || 0); }, 0);
+  var section = /SSS|S\.S\.S|Senior Secondary/i.test(student.cls) ? 'SENIOR SECONDARY SCHOOL'
+    : /JSS|J\.S\.S|Junior Secondary/i.test(student.cls) ? 'JUNIOR SECONDARY SCHOOL'
+    : 'SECONDARY SCHOOL';
+  var teacherComment = '', affectiveSkills = '';
   for (var i = rows.length - 1; i >= 0; i--) {
-    if (!attendance && rows[i].attendance) attendance = rows[i].attendance;
     if (!teacherComment && rows[i].teacherComment) teacherComment = rows[i].teacherComment;
     if (!affectiveSkills && rows[i].affectiveSkills) affectiveSkills = rows[i].affectiveSkills;
   }
-
-  return '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Result Slip — ' + student.name + '</title>' +
-    '<style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:Arial,sans-serif;color:#222;background:white;padding:30px}' +
-    '.slip{max-width:700px;margin:0 auto;border:2px solid #006B35;border-radius:8px;overflow:hidden}' +
-    '.slip-head{background:#004D26;padding:20px 24px;display:flex;align-items:center;gap:16px}' +
-    '.slip-school{color:white}.slip-school h1{font-size:18px;font-weight:900;text-transform:uppercase;letter-spacing:.5px}' +
-    '.slip-school p{font-size:11px;color:rgba(255,255,255,.7);margin-top:3px;font-style:italic}' +
-    '.slip-title{background:#C8981A;padding:8px 24px;text-align:center;font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004D26}' +
-    '.slip-info{padding:16px 24px;display:flex;gap:20px;border-bottom:2px solid #e0e0e0;align-items:flex-start}' +
-    '.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;flex:1}' +
-    '.info-item{font-size:13px}.info-item .label{color:#888;font-size:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:700}' +
-    '.info-item .val{font-weight:700;color:#004D26;font-size:15px;margin-top:2px}' +
-    '.avg-box{background:#004D26;color:white;padding:12px 18px;border-radius:6px;text-align:center;min-width:110px}' +
-    '.avg-box .label{font-size:10px;color:rgba(255,255,255,.6);text-transform:uppercase;letter-spacing:.5px}' +
-    '.avg-box .val{font-size:28px;font-weight:900;color:#C8981A}' +
-    '.avg-box .pos{font-size:11px;color:white;font-weight:700;margin-top:4px}' +
-    'table{width:100%;border-collapse:collapse}thead tr{background:#004D26;color:white}' +
-    'th{padding:10px 12px;text-align:left;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}' +
-    'th:nth-child(3),th:nth-child(4),th:nth-child(5),th:nth-child(6),th:nth-child(7){text-align:center}' +
-    '.foot-row{background:#f5f5f5;font-weight:700}' +
-    '.foot-row td{padding:10px 12px;font-size:13px;color:#004D26}' +
-    '.others-box{padding:16px 24px;border-top:2px solid #e0e0e0;background:#fafafa}' +
-    '.others-box h4{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#888;margin-bottom:10px}' +
-    '.others-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}' +
-    '.others-item{font-size:13px}.others-item .ol{color:#888;font-size:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:700;margin-bottom:3px}' +
-    '.others-item .ov{color:#222;font-weight:600}' +
-    '.sig-box{padding:14px 24px;border-top:2px solid #e0e0e0;display:flex;justify-content:flex-end}' +
-    '.sig-inner{text-align:center}' +
-    '.sig-img{height:48px;object-fit:contain;display:block;margin:0 auto 2px}' +
-    '.sig-line{width:160px;border-top:1.5px solid #333;margin:0 auto 4px}' +
-    '.sig-label{font-size:10px;color:#888;text-transform:uppercase;letter-spacing:.5px;font-weight:700}' +
-    '.slip-foot{padding:14px 24px;display:flex;justify-content:space-between;align-items:center;border-top:2px solid #e0e0e0;font-size:11px;color:#888;flex-wrap:wrap;gap:10px}' +
-    '.stamp{border:2px solid #006B35;border-radius:4px;padding:6px 14px;color:#006B35;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:1px}' +
-    '.btn{display:block;width:fit-content;margin:20px auto 0;background:#006B35;color:white;border:none;padding:12px 32px;border-radius:4px;font-size:14px;font-weight:700;cursor:pointer}' +
-    '@media print{.btn{display:none}body{padding:0}@page{margin:10mm}}' +
-    '</style></head><body>' +
-    '<div class="slip">' +
-      '<div class="slip-head">' + passportImg +
-        '<div class="slip-school"><h1>' + school + '</h1><p>Consolidated Knowledge Through Education · Est. 1998 · cfmsanambra.org</p><p style="margin-top:4px;font-size:11px;color:rgba(255,255,255,.5)">Okija, Ihiala, Anambra State · +234 806 268 6710</p></div>' +
-      '</div>' +
-      '<div class="slip-title">Student Academic Result Slip</div>' +
-      '<div class="slip-info">' +
-        '<div class="info-grid">' +
-          '<div class="info-item"><div class="label">Student Name</div><div class="val">' + student.name + '</div></div>' +
-          '<div class="info-item"><div class="label">Student ID</div><div class="val">' + student.id + '</div></div>' +
-          '<div class="info-item"><div class="label">Class</div><div class="val">' + student.cls + '</div></div>' +
-          '<div class="info-item"><div class="label">Term / Year</div><div class="val">' + student.term + ' · ' + student.year + '</div></div>' +
-        '</div>' +
-        '<div class="avg-box"><div class="label">Average</div><div class="val">' + avg + '%</div>' +
-          '<div class="pos">' + posInClass + (totalInClass ? ' of ' + totalInClass : '') + ' in class</div></div>' +
-      '</div>' +
-      '<table><thead><tr><th>#</th><th>Subject</th><th style="text-align:center">CA (40)</th><th style="text-align:center">Exam (60)</th><th style="text-align:center">Total</th><th style="text-align:center">Position</th><th style="text-align:center">Grade</th><th>Remarks</th></tr></thead>' +
-      '<tbody>' + gradeRows + '</tbody>' +
-      '<tfoot><tr class="foot-row"><td colspan="4">Overall Average Score</td><td style="text-align:center;font-size:15px">' + avg + '/100</td><td style="text-align:center;font-size:13px">' + posInClass + '</td><td style="text-align:center;font-size:15px">' + gradeInfo.grade + '</td><td>' + gradeInfo.remarks + '</td></tr></tfoot>' +
-      '</table>' +
-      '<div class="others-box">' +
-        '<h4>Other Remarks</h4>' +
-        '<div class="others-grid">' +
-          '<div class="others-item"><div class="ol">Attendance</div><div class="ov">' + (attendance || 'Not recorded') + '</div></div>' +
-          '<div class="others-item"><div class="ol">Affective &amp; Psychomotor Skills</div><div class="ov">' + (affectiveSkills || 'Not recorded') + '</div></div>' +
-          '<div class="others-item" style="grid-column:1 / -1"><div class="ol">Teacher / Principal Comment</div><div class="ov">' + (teacherComment || 'Not recorded') + '</div></div>' +
-        '</div>' +
-      '</div>' +
-      '<div class="sig-box">' +
-        '<div class="sig-inner">' +
-          '<img class="sig-img" src="assets/img/img_07.png" alt="Signature">' +
-          '<div class="sig-line"></div>' +
-          '<div class="sig-label">Authorised Signature</div>' +
-        '</div>' +
-      '</div>' +
-      '<div class="slip-foot">' +
-        '<div><strong>Printed by:</strong> CFMA Admin &nbsp;|&nbsp; <strong>Date:</strong> ' + new Date().toLocaleDateString('en-NG') + '</div>' +
-        '<div class="stamp">Official Result Slip</div>' +
-      '</div>' +
-    '</div>' +
-    '<button class="btn" onclick="window.print()">🖨 Print / Save PDF</button>' +
-    '</body></html>';
+  var gradeRows = rows.map(function(r) {
+    var sameSubject = resultsDB.filter(function(other) {
+      return other.studentClass === student.cls && other.term === student.term &&
+        other.year === student.year && other.subject === r.subject;
+    });
+    var subjectAvg = sameSubject.length
+      ? Math.round(sameSubject.reduce(function(sum, item) { return sum + (Number(item.total) || 0); }, 0) / sameSubject.length)
+      : '—';
+    return '<tr><td class="subject">' + esc(r.subject) + '</td>' +
+      '<td class="num">' + esc(r.ca) + '</td><td class="num">' + esc(r.exam) + '</td>' +
+      '<td class="num">' + esc(r.total) + '</td><td class="num">' + subjectAvg + '</td>' +
+      '<td class="num">' + esc(r.subjectPosition || '—') + '</td>' +
+      '<td class="num">' + esc(r.grade) + '</td><td>' + esc(r.remarks) + '</td></tr>';
+  }).join('');
+  var passport = personRecord && personRecord.passport
+    ? '<img class="passport" src="' + esc(personRecord.passport) + '" alt="Student photo">'
+    : '<div class="passport empty">PHOTO</div>';
+  var scoreScale = '<div class="scale-row"><span>75% and above</span><b>' + esc(calcGrade(75).remarks) + '</b></div>' +
+    '<div class="scale-row"><span>60% – 74%</span><b>' + esc(calcGrade(60).remarks) + '</b></div>' +
+    '<div class="scale-row"><span>50% – 59%</span><b>' + esc(calcGrade(50).remarks) + '</b></div>' +
+    '<div class="scale-row"><span>40% – 49%</span><b>' + esc(calcGrade(40).remarks) + '</b></div>' +
+    '<div class="scale-row"><span>Below 40%</span><b>' + esc(calcGrade(0).remarks) + '</b></div>';
+  var count = classStats.totalInClass || '________';
+  return '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Result Sheet — ' + esc(student.name) + '</title>' +
+    '<style>*{box-sizing:border-box}body{margin:0;padding:12mm;color:#111;background:#fff;font-family:Arial,sans-serif;font-size:11px}.sheet{max-width:190mm;margin:auto}.head{display:grid;grid-template-columns:24mm 1fr 37mm;gap:8px;align-items:center;text-align:center}.crest{width:22mm;height:22mm;object-fit:contain}.school h1{margin:0;color:#006b35;font:bold 21px Georgia,serif;text-transform:uppercase;line-height:1.05}.school .location{font-size:14px;color:#c0392b;font-weight:800;margin:3px}.approved{display:inline-block;background:#102778;color:white;font-size:13px;padding:4px 14px;font-weight:800;margin:2px}.school .section{font:bold 15px Georgia,serif}.office{font-weight:bold;color:#10204b;font-size:10px;line-height:1.4}.refs{margin-top:7px;border-bottom:4px solid #c0392b;padding-bottom:3px;font-weight:bold}.title{text-align:center;font-weight:900;font-size:19px;margin:8px 0}.details{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;font:bold 13px Georgia,serif;margin:0 10px 10px}.line{display:inline-block;border-bottom:1px solid #222;min-width:45%;height:15px}.line.long{min-width:62%}.report{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(52mm,.95fr);gap:5mm;align-items:start}.scores{width:100%;border-collapse:collapse;table-layout:fixed}.scores th,.scores td{border:1.5px solid #111;padding:4px 3px}.scores th{font-size:9px;text-transform:uppercase;background:#f6f6f6}.scores td{height:21px}.scores .subject{width:37%;font-weight:600;font-size:10px}.scores .num{text-align:center}.summary{margin-top:7px;font-size:11px;font-weight:bold}.side table{width:100%;border-collapse:collapse;margin-bottom:9px}.side th,.side td{border:1.5px solid #111;padding:5px 4px;text-align:left}.side th{font-weight:800}.side .rating{text-align:center;width:10%}.assessment-title{font-weight:800;margin:4px 0}.scale{margin-top:14px}.scale h4{text-align:center;margin:0 0 5px}.scale-row{display:flex;justify-content:space-between;gap:6px;padding:2px 3px;font-weight:600}.comments{margin-top:12px;font-size:12px}.comment-line{border-bottom:1px solid #222;min-height:22px;padding:3px 2px}.comment-label{font-weight:bold}.signature{display:flex;justify-content:space-between;align-items:end;margin-top:18px}.sign{width:44%;border-top:1px solid #222;padding-top:4px;font-weight:bold}.seal{width:34mm;height:34mm;border:3px double #193a9b;border-radius:50%;color:#193a9b;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold;font-size:10px;transform:rotate(-12deg)}.print{display:block;margin:14px auto 0;padding:10px 24px;background:#006b35;color:#fff;border:0;border-radius:4px;font-size:14px;font-weight:bold}@page{size:A4 portrait;margin:10mm}@media print{body{padding:0}.sheet{max-width:none}.print{display:none}.scores th,.side th{print-color-adjust:exact;-webkit-print-color-adjust:exact}}@media(max-width:700px){body{padding:8px}.report{grid-template-columns:1fr}.details{font-size:11px}.school h1{font-size:16px}}</style></head><body><main class="sheet">' +
+    '<header class="head"><img class="crest" src="https://cfmsanambra.org/assets/img/img_00.jpg" alt="School crest"><div class="school"><h1>' + esc(school) + '</h1><div class="location">Ihiala, Anambra State</div><div class="approved">GOVERNMENT APPROVED</div><div class="section">' + section + '</div></div><div class="office">ADMINISTRATIVE OFFICE<br>08062686710</div></header>' +
+    '<div class="refs">Our Ref. ____________________________ &nbsp;&nbsp; Your Ref. ______________________________ Date ______________</div><h2 class="title">RESULT SHEET</h2>' +
+    '<section class="details"><div>NAME <span class="line long">' + esc(student.name) + '</span></div><div>SESSION <span class="line">' + esc(student.year) + '</span></div><div>CLASS <span class="line">' + esc(student.cls) + '</span> &nbsp; TERM <span class="line">' + esc(student.term) + '</span></div><div>CLOSING DATE <span class="line"></span></div><div>POSITION <span class="line">' + esc(posInClass) + '</span> &nbsp; NO. ON ROLL <span class="line">' + esc(count) + '</span></div><div>RESUMPTION DATE <span class="line"></span></div><div>TOTAL SCORE OBTAINED <span class="line">' + totalScore + '</span></div><div>AVERAGE <span class="line">' + esc(avg) + '%</span></div></section>' +
+    '<section class="report"><div><table class="scores"><thead><tr><th class="subject">Subject</th><th>Assessment<br>40%</th><th>Exam<br>60%</th><th>Total<br>100%</th><th>Class<br>Average</th><th>Subject<br>Position</th><th>Grade</th><th>Remarks</th></tr></thead><tbody>' + gradeRows + '</tbody></table><div class="summary">TOTAL SCORE: ' + totalScore + ' &nbsp;&nbsp; OVERALL AVERAGE: ' + esc(avg) + '% &nbsp;&nbsp; CLASS POSITION: ' + esc(posInClass) + (classStats.totalInClass ? ' of ' + classStats.totalInClass : '') + '</div></div>' +
+    '<aside class="side"><div class="assessment-title">Psychomotor Skill &nbsp;&nbsp; Scale</div><table><tr><th>Skill</th><th>Scale</th></tr><tr><td>Sports</td><td>—</td></tr><tr><td>Verbal Fluency</td><td>—</td></tr><tr><td>Creativity</td><td>—</td></tr><tr><td>Handwriting</td><td>—</td></tr></table><table><tr><th>Affective Areas</th><th class="rating">5</th><th class="rating">4</th><th class="rating">3</th><th class="rating">2</th><th class="rating">1</th></tr><tr><td colspan="6" style="text-align:center">' + (affectiveSkills ? esc(affectiveSkills) : 'Not recorded') + '</td></tr><tr><td colspan="6">Punctuality &nbsp; Politeness &nbsp; Neatness &nbsp; Honesty &nbsp; Leadership &nbsp; Attitude to School Work</td></tr></table><div class="scale"><h4>SCALE</h4>' + scoreScale + '</div></aside></section>' +
+    '<section class="comments"><div class="comment-label">Form Teacher’s Comment</div><div class="comment-line">' + (teacherComment ? esc(teacherComment) : '') + '</div><div class="sign">Signed</div><div class="comment-label" style="margin-top:8px">Principal’s Comment</div><div class="comment-line"></div></section>' +
+    '<footer class="signature"><div class="sign">Signed &nbsp;&nbsp; Date</div><div class="seal">CHRIST THE FOUNDATION<br>IHIALA, ANAMBRA STATE<br><br>SIGN. &amp; DATE</div></footer><button class="print" onclick="window.print()">🖨 Print / Save PDF</button></main></body></html>';
 }
-
 function adminPrintResult() {
   if (!prCurrentRows.length || !prCurrentStudent) { showToast('Please search for a student first ⚠️'); return; }
   var w = window.open('','_blank');
