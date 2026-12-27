@@ -1,5 +1,5 @@
 // CFMA Service Worker — enables offline access
-const CACHE_NAME = 'cfma-v4';
+const CACHE_NAME = 'cfma-v5';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -17,27 +17,21 @@ const STATIC_ASSETS = [
   '/manifest.json',
 ];
 
-// Install — cache all static assets
+// Cache available pages for offline use without blocking updates on missing assets.
 self.addEventListener('install', function(e) {
-  e.waitUntil(
-    caches.open(CACHE_NAME).then(function(cache) {
-      return cache.addAll(STATIC_ASSETS);
-    })
-  );
-  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE_NAME).then(function(cache) {
+    return Promise.all(STATIC_ASSETS.map(function(path) {
+      return cache.add(path).catch(function() {});
+    }));
+  }).then(function() { return self.skipWaiting(); }));
 });
 
-// Activate — clean old caches
 self.addEventListener('activate', function(e) {
-  e.waitUntil(
-    caches.keys().then(function(keys) {
-      return Promise.all(
-        keys.filter(function(k){ return k !== CACHE_NAME; })
-            .map(function(k){ return caches.delete(k); })
-      );
-    })
-  );
-  self.clients.claim();
+  e.waitUntil(caches.keys().then(function(keys) {
+    return Promise.all(keys.filter(function(key) {
+      return key.indexOf('cfma-v') === 0 && key !== CACHE_NAME;
+    }).map(function(key) { return caches.delete(key); }));
+  }).then(function() { return self.clients.claim(); }));
 });
 
 // Fetch pages and scripts from the network when available.
