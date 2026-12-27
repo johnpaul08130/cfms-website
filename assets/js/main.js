@@ -307,7 +307,33 @@ function getStudentsForClass(cls) {
   });
 }
 
+// Use the same JSS subjects in the teacher portal and student records.
+var cfmsUploadSubjectOptions;
+function syncUploadSubjects() {
+  var select = document.getElementById('tpl_subject');
+  var classSelect = document.getElementById('tpl_class');
+  if (!select || !classSelect) return;
+  if (cfmsUploadSubjectOptions === undefined) cfmsUploadSubjectOptions = select.innerHTML;
+  var isJss = /^JSS\s*[123]/i.test(classSelect.value);
+  if (select.dataset.jss === String(isJss)) return;
+  var previous = select.value;
+  select.dataset.jss = String(isJss);
+  if (!isJss) {
+    select.innerHTML = cfmsUploadSubjectOptions;
+  } else {
+    select.innerHTML = '';
+    select.add(new Option('Select Subject', ''));
+    var group = document.createElement('optgroup');
+    group.label = 'Junior Secondary (JSS)';
+    CFMS_SUBJECTS.secondary['Junior Secondary Subjects'].forEach(function(subject) {
+      group.appendChild(new Option(subject, subject));
+    });
+    select.appendChild(group);
+  }
+  if (Array.prototype.some.call(select.options, function(option) { return option.value === previous; })) select.value = previous;
+}
 function updateTemplatePreview() {
+  syncUploadSubjects();
   var term    = document.getElementById('tpl_term').value;
   var year    = document.getElementById('tpl_year').value;
   var cls     = document.getElementById('tpl_class').value;
